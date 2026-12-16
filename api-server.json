@@ -1,0 +1,13 @@
+{
+  "log-file-name": "run.log",
+
+  "requester": "Admin",
+  "org-to-connect": "1",
+  "peer-to-connect": "0",
+  "channel-to-connect": "kvdevel",
+  "domain-to-connect": "kvdevel.com",
+
+  "FUNUF::secret": "private-key",
+
+  "END": "END"
+}

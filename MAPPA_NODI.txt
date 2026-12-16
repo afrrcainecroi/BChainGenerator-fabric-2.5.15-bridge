@@ -1,0 +1,7 @@
+# ELENCO DOMINI PER /etc/hosts
+# Copia queste righe nel file /etc/hosts di ogni partecipante
+# Sostituisci 127.0.0.1 con l'IP reale della macchina remota se necessario
+
+127.0.0.1  orderer.kvdevel.com
+127.0.0.1  peer0.org1.kvdevel.com
+127.0.0.1  peer0.org2.kvdevel.com

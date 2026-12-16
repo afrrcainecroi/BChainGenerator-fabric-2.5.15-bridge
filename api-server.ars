@@ -1,0 +1,19 @@
+DEFINE ipset miosito = { *.*.*.*:32456 };
+DEFINE ipset allip = { *.*.*.*:* };
+
+DEFINE urlset api_json = { /api, /api/, /api/* }; // */
+
+DEFINE AR "json"
+        CONDITION
+                http.url is in api_json
+        ACTION
+                MANAGE "API"
+        ;
+
+//Regole IPS
+DEFINE AR "BucoNero"
+	CONDITION
+                net.ipdst is in allip
+	ACTION
+		ANSWER "<p>Richiesta accettata correttamente</p>"
+	;

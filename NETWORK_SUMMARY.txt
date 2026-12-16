@@ -1,0 +1,9 @@
+RIEPILOGO PORTE E DOMINI (MODALITÀ HOST)
+========================================
+
+ORDERERS:
+- orderer.kvdevel.com  -> Porta: 7050
+
+PEERS:
+- peer0.org1.kvdevel.com -> Porta: 7051
+- peer0.org2.kvdevel.com -> Porta: 7151
