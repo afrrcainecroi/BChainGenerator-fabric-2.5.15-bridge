@@ -1,4 +1,4 @@
-# BChainGenerator Hyperledger Fabric 2.5.15 — guida didattica
+# BChainGenerator Fabric 2.5.15 — guida didattica
 
 Questa guida accompagna lo studente dalla generazione di una rete Hyperledger Fabric alla prova di un servizio REST che legge e scrive valori sulla blockchain. L'obiettivo è imparare a predisporre e usare un servizio distribuito; non è necessario diventare esperti di tutti i meccanismi interni di Fabric.
 
@@ -39,7 +39,7 @@ Annotare le modifiche: il numero di peer e orderer cambia la topologia e le riso
 
 ## 2. Generare e avviare la rete locale
 
-Il README originale indica questa sequenza. La generazione usa l'ambiente Guile dell'immagine del progetto:
+La generazione usa l'ambiente Guile dell'immagine del progetto. Durante la prima configurazione, se uno script va in timeout o la rete non si avvia e la blockchain non funziona, considera la configurazione incompleta: arresta i processi rimasti attivi, esegui `./clean-all.sh` per rimuovere gli artefatti generati e riparti dalla generazione. Prima controlla il contenuto dello script e assicurati che non ci siano dati da conservare.
 
 ```bash
 ./clean-all.sh
@@ -89,6 +89,17 @@ Dopo l'avvio dei nodi e l'unione dei peer al canale, distribuire il chaincode:
 
 Lo script usa i parametri del generatore (nome, cartella e versione del chaincode). Attendere il completamento senza errori prima di avviare client o API REST. La presenza dei container non dimostra da sola che il chaincode sia stato approvato e reso utilizzabile sul canale.
 
+### Riavvio dell'host dopo una configurazione riuscita
+
+Se la rete è già stata creata e dopo un riavvio del PC host i nodi non sono attivi, **non eseguire `clean-all.sh` e non rigenerare la blockchain**. Riavvia i nodi già configurati e ricollega i peer al canale:
+
+```bash
+for i in host*up.sh; do ./$i; done
+./join-channel.sh
+```
+
+Poi verifica il chaincode con una lettura `GetKV` su una classe e una chiave note, dalla shell Guile come descritto sotto. Esegui `./deploy-chaincode.sh` **solo se la prova mostra che il chaincode non è disponibile**. Se `GetKV` restituisce il valore atteso, non ridistribuirlo.
+
 ## 4. Provare le operazioni dal client Scheme
 
 Il progetto include un client Scheme che richiama il bridge verso Fabric. Per aprire una shell Guile nel container, il README originale usa:
@@ -115,11 +126,33 @@ Esempio di sessione, ripreso dal client fornito:
 (mtfa-bc::AddKV "Admin" "TEST" #("a1" "a2" "a3") 12)
 (mtfa-bc::AddKV "Admin" "TEST" #("a1" "a2" "a3" "a4") '(("a" . 12)))
 (mtfa-bc::GetKeys "Admin" "TEST" "a1")
+;; Le chiavi che iniziano con "aa" sono elencate così:
+(mtfa-bc::GetKeys "Admin" "TEST" "aa")
 (mtfa-bc::GetKV "Admin" "TEST" #("a1" "a2" "a3" "a4"))
+
+;; Misura il tempo di 100 inserimenti con chiavi e valori casuali.
+,time
+ (do ((i 0 (+ i 1)))
+     ((= i 100))
+   (mtfa-bc::AddKV "Admin" "TEST"
+                   (list->vector (list "aa" (mtfa-rand-string 20) "bbb"))
+                   (mtfa-rand-ui)))
+
 (mtfa-bc::Disconnect "Admin")
 ```
 
 Qui `TEST` è la classe; il vettore è una chiave composta; il valore può essere un numero o una struttura Scheme. La chiamata di connessione usa organizzazione, peer, canale e dominio: i valori devono corrispondere alla rete generata. L'esempio non è un set di credenziali universale.
+
+Una risposta di `GetKeys` contiene le chiavi composte trovate e un bookmark per la paginazione. Con 100 inserimenti, l'output è lungo; le chiavi sono vettori di tre componenti, per esempio `#("aa" "10030133774363341121" "bbb")`. Il valore centrale cambia a ogni inserimento casuale. Qui sotto è mostrata la forma, abbreviata:
+
+```scheme
+$6 = (("keys" . #(#("aa" "10030133774363341121" "bbb")
+                   #("aa" "10064339022141488567" "bbb")
+                   ...))
+      ("bookmark" . ""))
+```
+
+Per uscire: se è in esecuzione `/va`, interrompilo con `Ctrl-C`; una volta tornati alla shell del container, digita `exit` per chiudere la shell. Se sei direttamente al prompt Guile, digita prima `,q` per uscire da Guile.
 
 ## 5. Avviare il servizio REST
 
@@ -139,7 +172,7 @@ Il codice del server si collega alla blockchain quando riceve le chiamate API e 
 
 ## 6. Chiamare le API con `curl`
 
-Gli esempi inviano JSON all'endpoint `/api`. Il corpo JSON è la parte da riutilizzare da browser o client JavaScript; in un'applicazione reale le chiamate che richiedono autorizzazione devono includere anche il token previsto dal server.
+Gli esempi inviano JSON all'endpoint `/api`. Il campo `value` può essere un oggetto JSON direttamente nel corpo della richiesta. Il server applica i controlli JWT configurati per ciascuna operazione.
 
 Aggiungere un valore alla classe `AUTO`, sotto la chiave composta `fiat/lancia`:
 
@@ -149,12 +182,12 @@ curl --location 'http://localhost:32456/api' \
   --data '{"cmd":"AddKV","class":"AUTO","key":["fiat","lancia"],"value":"fedra"}'
 ```
 
-Aggiungere un valore JSON. Nell'esempio il JSON interno è trasmesso come stringa nel campo `value`:
+Aggiungere un valore strutturato. Il campo `value` contiene direttamente un oggetto JSON:
 
 ```bash
 curl --location 'http://localhost:32456/api' \
   --header 'Content-Type: application/json' \
-  --data '{"cmd":"AddKV","class":"AUTO","key":["fiat","ferrari"],"value":"{\"modello\":\"Dino 246 GT / GTS\",\"descrizione\":\"Esempio didattico\",\"motorizzazione\":\"V6 da 2.4 litri\"}"}'
+  --data '{"cmd":"AddKV","class":"AUTO","key":["fiat","lancia"],"value":{"k":"fedra","cil":2300,"speed":230.10}}'
 ```
 
 Contare le chiavi che iniziano con `fiat` e visualizzarle:
@@ -169,19 +202,66 @@ curl --location 'http://localhost:32456/api' \
   --data '{"cmd":"GetKeys","class":"AUTO","key":"fiat"}'
 ```
 
-Leggere il valore corrente e consultare le variazioni registrate per una chiave:
+### Dimostrare la storia completa di una chiave
+
+La sequenza seguente riutilizza la stessa classe e la stessa chiave: inserisce un valore, lo aggiorna, lo cancella, ne inserisce uno nuovo e infine interroga la cronologia.
+
+1. Inserimento iniziale:
 
 ```bash
 curl --location 'http://localhost:32456/api' \
   --header 'Content-Type: application/json' \
-  --data '{"cmd":"GetKV","class":"AUTO","key":["fiat","ferrari"]}'
-
-curl --location 'http://localhost:32456/api' \
-  --header 'Content-Type: application/json' \
-  --data '{"cmd":"GetKeyHistory","class":"AUTO","key":["fiat","ferrari"]}'
+  --data '{"cmd":"AddKV","class":"AUTO","key":["fiat","lancia"],"value":{"k":"fedra","cil":2300,"speed":230.10}}'
 ```
 
-La risposta di `GetKeyHistory` è descritta negli esempi del progetto come ordinata dalla variazione più recente alla più remota. La cronologia consente di osservare le modifiche associate alla chiave; non equivale a una normale tabella relazionale modificabile senza storia.
+2. Aggiornamento della stessa chiave:
+
+```bash
+curl --location 'http://localhost:32456/api' \
+  --header 'Content-Type: application/json' \
+  --data '{"cmd":"AddKV","class":"AUTO","key":["fiat","lancia"],"value":{"k":"fedra","cil":2400,"speed":235.5}}'
+```
+
+3. Cancellazione del valore corrente:
+
+```bash
+curl --location 'http://localhost:32456/api' \
+  --header 'Content-Type: application/json' \
+  --data '{"cmd":"DelKV","class":"AUTO","key":["fiat","lancia"]}'
+```
+
+4. Nuovo inserimento sulla medesima chiave:
+
+```bash
+curl --location 'http://localhost:32456/api' \
+  --header 'Content-Type: application/json' \
+  --data '{"cmd":"AddKV","class":"AUTO","key":["fiat","lancia"],"value":{"k":"nuovo","cil":1600,"speed":210.0}}'
+```
+
+5. Lettura della cronologia:
+
+```bash
+curl --location 'http://localhost:32456/api' \
+  --header 'Content-Type: application/json' \
+  --data '{"cmd":"GetKeyHistory","class":"AUTO","key":["fiat","lancia"]}'
+```
+
+`GetKeyHistory` restituisce le variazioni disponibili per quella chiave, dalla più recente alla più remota. Esamina i dati della cronologia, gli identificativi di transazione, i timestamp e l’indicatore `isDelete` per distinguere scritture e cancellazione. `GetKV` serve invece a leggere il valore corrente, se presente. La risposta attesa per i quattro eventi dell'esempio è strutturalmente simile a questa (timestamp e identificativi cambiano a ogni esecuzione):
+
+```json
+{
+  "success": true,
+  "message": "Ok",
+  "answer": [
+    {"isDelete": false, "timestamp": "...", "txId": "...", "data": "{\"class\":\"AUTO\",\"key\":[\"fiat\",\"lancia\"],\"value\":{\"k\":\"nuovo\",\"cil\":1600,\"speed\":210}}"},
+    {"isDelete": true, "timestamp": "...", "txId": "...", "data": ""},
+    {"isDelete": false, "timestamp": "...", "txId": "...", "data": "{\"class\":\"AUTO\",\"key\":[\"fiat\",\"lancia\"],\"value\":{\"k\":\"fedra\",\"cil\":2400,\"speed\":235.5}}"},
+    {"isDelete": false, "timestamp": "...", "txId": "...", "data": "{\"class\":\"AUTO\",\"key\":[\"fiat\",\"lancia\"],\"value\":{\"k\":\"fedra\",\"cil\":2300,\"speed\":230.1}}"}
+  ]
+}
+```
+
+L'evento più recente compare per primo: nuovo inserimento, cancellazione, aggiornamento e inserimento iniziale. Il campo `data` nelle entry di storia è una stringa contenente la rappresentazione JSON del comando registrato; ciò è distinto dal campo `value` dell'API REST, che nella richiesta e nella risposta `GetKV` è un oggetto JSON.
 
 Eliminare il valore corrente associato alla chiave e visualizzare le classi usate:
 
@@ -197,43 +277,6 @@ curl --location 'http://localhost:32456/api' \
 
 Per verificare la storia, aggiungere un valore, modificarlo con una nuova `AddKV`, poi richiamare `GetKeyHistory`. Provare infine `GetKV` per distinguere il valore corrente dalla sequenza delle variazioni.
 
-## Modello dei dati esposto dal servizio
-
-Ogni richiesta individua una **classe** tramite il campo JSON `class`. La classe raggruppa record in modo concettualmente simile a una tabella relazionale: per esempio, `AUTO` può raccogliere informazioni sulle automobili. L’analogia si ferma all’organizzazione dei dati: qui ogni record viene indirizzato con una chiave e non si definiscono righe e colonne SQL.
-
-Un record è una coppia **chiave-valore**. La chiave può essere una singola stringa, per esempio `"codice"`, oppure un array ordinato di componenti, per esempio `["fiat", "ferrari"]`. L’array permette di organizzare le chiavi per livelli: `"fiat"` può identificare una famiglia e `"ferrari"` un elemento al suo interno. La ricerca per prefisso consente di elencare o contare chiavi che iniziano da un componente, come tutte quelle sotto `"fiat"`. Il valore può essere una stringa, un numero o una struttura JSON rappresentata dal formato accettato dall’interfaccia.
-
-La stessa classe può quindi contenere coppie come `("codice", valore)` e `(["fiat", "ferrari"], valore)`. Questa flessibilità è utile per dati con percorsi gerarchici o identificatori composti; la struttura e il significato dei valori restano responsabilità dell’applicazione che li scrive e li legge.
-
-## Servizi HTTP disponibili
-
-Il server riceve richieste JSON su `POST /api` (gli esempi usano `http://localhost:32456/api`). Il campo `cmd` seleziona l’operazione. Le operazioni disponibili nel server allegato sono: `AddKV`, `GetKV`, `GetKeyHistory`, `DelKV`, `GetClasses`, `GetNumKeys` e `GetKeys`.
-
-| Comando | Campi principali | Funzione |
-|---|---|---|
-| `AddKV` | `class`, `key`, `value` | Registra o aggiorna il valore associato alla chiave nella classe. Le successive scritture consentono di consultare le variazioni tramite `GetKeyHistory`. |
-| `GetKV` | `class`, `key` | Legge il valore corrente associato alla chiave. |
-| `GetKeyHistory` | `class`, `key` | Restituisce la storia delle variazioni del valore per quella chiave. Gli esempi del progetto riportano le variazioni dalla più recente alla meno recente. |
-| `DelKV` | `class`, `key` | Elimina il valore corrente associato alla chiave. La cancellazione non va interpretata come cancellazione della storia già registrata nel ledger: verificare la semantica osservando la risposta e `GetKeyHistory`. |
-| `GetClasses` | nessuno oltre a `cmd` | Elenca le classi utilizzate. |
-| `GetNumKeys` | `class`, `key` | Conta le chiavi che corrispondono al prefisso indicato nella classe. |
-| `GetKeys` | `class`, `key` | Elenca le chiavi corrispondenti al prefisso; il client supporta anche parametri di paginazione (`howmany` e `bookmark`). |
-
-Esempio completo di richiesta per inserire un record:
-
-```json
-{
-  "cmd": "AddKV",
-  "class": "AUTO",
-  "key": ["fiat", "lancia"],
-  "value": "fedra"
-}
-```
-
-Il server verifica la connessione alla blockchain e controlla il JWT per l’operazione richiesta, quindi restituisce una risposta JSON con l’esito e il risultato. Il token va passato secondo le regole del server e della configurazione; gli esempi `curl` essenziali del README originario omettono l’autenticazione, quindi valgono solo nell’ambiente di prova così configurato. Non esporre il listener o il segreto JWT a reti non fidate.
-
-Un percorso didattico utile è: aggiungere una chiave, leggerne il valore, aggiungere una nuova versione dello stesso valore, consultare la storia, elencare le chiavi con prefisso e infine provare `DelKV`. In questo modo lo studente distingue il dato corrente dall’evoluzione registrata dal servizio.
-
 ## Che cosa si impara
 
 Al termine, lo studente dovrebbe saper:
@@ -248,7 +291,7 @@ Al termine, lo studente dovrebbe saper:
 
 ## Arresto e pulizia
 
-Arrestare il server REST con `Ctrl-C`. Arrestare i nodi Fabric usando gli script di stop generati dal progetto, se presenti, e verificare i container con `docker ps`. Usare `clean-all.sh` soltanto quando si vuole rimuovere la rete e gli artefatti: controllare prima il contenuto dello script e salvare ciò che serve.
+Arrestare il server REST con `Ctrl-C`. Per una rete già configurata, l'arresto o il riavvio dell'host non richiede una nuova generazione: al successivo avvio seguire la procedura **Riavvio dell'host dopo una configurazione riuscita**. Usare `clean-all.sh` per ripartire da zero soltanto in caso di prima configurazione fallita o quando si desidera deliberatamente eliminare gli artefatti della rete; controllare prima cosa rimuove e salvare eventuali dati da conservare.
 
 ## Esercizi
 
