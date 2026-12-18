@@ -2,6 +2,8 @@
 
 Questa guida accompagna lo studente dalla generazione di una rete Hyperledger Fabric alla prova di un servizio REST che legge e scrive valori sulla blockchain. L'obiettivo è imparare a predisporre e usare un servizio distribuito; non è necessario diventare esperti di tutti i meccanismi interni di Fabric.
 
+Questo progetto utilizza tutte le funzionalità del framework DCSSF - Distributed Cooperative Systems Security Framework [open the dcssf portal](https://github.com/afrrcainecroi/dcssf-student).
+
 La rete può essere configurata per un laboratorio su una sola macchina. Il progetto contempla anche scenari distribuiti: per Docker Swarm è indicata una rete overlay; per Kubernetes occorre seguire la procedura e i manifest specifici forniti dal progetto. I comandi qui sotto descrivono il flusso locale riportato nei materiali disponibili e non costituiscono una procedura verificata per Swarm o Kubernetes.
 
 > **Attenzione:** la blockchain conserva dati e cronologia. Usare soltanto dati di laboratorio. Le chiavi, i certificati, i segreti JWT e le porte vanno configurati in modo adeguato prima di qualsiasi uso condiviso o esposto in rete.
